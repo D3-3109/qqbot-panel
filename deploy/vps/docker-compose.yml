@@ -13,11 +13,23 @@ services:
       PANEL_HOST: 0.0.0.0
       PANEL_PORT: 8080
       TRUST_PROXY: 1
+      # memes 插件默认连接的表情服务
+      MEME_GENERATOR_BASE_URL: http://meme-generator:2233
     volumes:
       # 用命名卷而不是 ./data：镜像以 node 用户运行，命名卷会继承镜像里目录的权限
       - qqbot-data:/app/data
       # 想在宿主机上改插件并热重载时，先 docker cp 出镜像里的 plugins 目录，再取消注释
       # - ./plugins:/app/plugins
+
+  # memes 插件的表情生成服务，镜像自带素材和字体，只在 Compose 内部网络可访问
+  meme-generator:
+    image: meetwq/meme-generator-rs:0.2.3
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      LANG: en_US.UTF-8
+    volumes:
+      - meme-data:/data
 
   caddy:
     image: caddy:2-alpine
@@ -36,5 +48,6 @@ services:
 
 volumes:
   qqbot-data:
+  meme-data:
   caddy-data:
   caddy-config:

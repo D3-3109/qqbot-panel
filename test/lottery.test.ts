@@ -142,7 +142,7 @@ test("lottery：不转轮模式下最后一个弹巢必中，打出子弹后重�
     assert.match(last, /^砰！/);
     assert.match(last, /左轮已重新装弹$/);
     // 空枪后剩余弹巢逐个减少，中弹后回到 3
-    assert.deepEqual(left, [2, 1, 3].slice(3 - shots.length));
+    assert.deepEqual(left, [...[2, 1].slice(0, shots.length - 1), 3]);
     for (const s of shots) assert.doesNotMatch(s, /几率|%/);
     for (const s of shots.slice(0, -1)) assert.equal(s, "咔哒……空枪。小明 活了下来");
 
