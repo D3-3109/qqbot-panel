@@ -1,0 +1,30 @@
+{
+  "name": "qqbot-panel",
+  "version": "0.1.0",
+  "description": "基于 QQ 机器人开放平台 API v2 的 Bot 框架，带 Web 控制面板与插件系统，支持 WebSocket / Webhook 两种接入方式",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "imports": {
+    "#sdk": "./src/sdk.ts"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test --test-concurrency=1 test/*.test.ts",
+    "new-plugin": "node scripts/new-plugin.ts"
+  },
+  "dependencies": {
+    "@fastify/static": "^10.1.8",
+    "fastify": "^5.12.7",
+    "vue": "^3.5.44"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.0.2",
+    "ws": "^8.22.1"
+  }
+}

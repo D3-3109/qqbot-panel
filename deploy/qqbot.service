@@ -1,0 +1,29 @@
+# 安装：
+#   sudo useradd -r -s /usr/sbin/nologin qqbot
+#   sudo cp -r . /opt/qqbot && sudo chown -R qqbot:qqbot /opt/qqbot
+#   cd /opt/qqbot && sudo -u qqbot npm ci --omit=dev
+#   sudo cp deploy/qqbot.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now qqbot
+#   journalctl -u qqbot -f
+[Unit]
+Description=QQ Bot Panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=qqbot
+WorkingDirectory=/opt/qqbot
+EnvironmentFile=-/opt/qqbot/.env
+ExecStart=/usr/bin/node src/main.ts
+Restart=always
+RestartSec=3
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/qqbot/data /opt/qqbot/plugins
+
+[Install]
+WantedBy=multi-user.target

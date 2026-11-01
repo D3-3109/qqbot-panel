@@ -1,0 +1,9 @@
+# Caddy 会自动申请 HTTPS 证书。把域名解析到 VPS 后：
+#   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+bot.example.com {
+	encode gzip
+	reverse_proxy 127.0.0.1:8080 {
+		# SSE 实时推送需要关闭缓冲
+		flush_interval -1
+	}
+}

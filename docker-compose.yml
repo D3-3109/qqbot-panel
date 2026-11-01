@@ -1,0 +1,14 @@
+services:
+  qqbot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PANEL_HOST: 0.0.0.0
+    # 只暴露给本机，由 Caddy / Nginx 反代并提供 HTTPS
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/app/data
+      # 挂载插件目录，宿主机上改插件会自动热重载
+      - ./plugins:/app/plugins
