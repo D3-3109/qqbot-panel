@@ -1,0 +1,40 @@
+# VPS 部署：GitHub Actions 构建的镜像 + Caddy 自动 HTTPS 反代
+#   1. 把本目录（docker-compose.yml、Caddyfile、.env.example）复制到 VPS，例如 /opt/qqbot
+#   2. cp .env.example .env 并填写
+#   3. 仓库是私有的，先登录 GHCR：echo <PAT> | docker login ghcr.io -u D3-3109 --password-stdin
+#   4. docker compose up -d
+services:
+  qqbot:
+    image: ghcr.io/d3-3109/qqbot-panel:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # 容器内必须监听所有网卡，Caddy 才能访问；没有映射端口到宿主机，外部只能经过 Caddy
+      PANEL_HOST: 0.0.0.0
+      PANEL_PORT: 8080
+      TRUST_PROXY: 1
+    volumes:
+      # 用命名卷而不是 ./data：镜像以 node 用户运行，命名卷会继承镜像里目录的权限
+      - qqbot-data:/app/data
+      # 想在宿主机上改插件并热重载时，先 docker cp 出镜像里的 plugins 目录，再取消注释
+      # - ./plugins:/app/plugins
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - qqbot
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # 证书保存在这里，删掉会重新申请
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  qqbot-data:
+  caddy-data:
+  caddy-config:

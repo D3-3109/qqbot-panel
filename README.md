@@ -70,6 +70,22 @@ docker compose up -d --build
 
 `data/` 保存配置和插件数据，`plugins/` 挂载进容器，宿主机上修改插件会自动重载。
 
+### Docker 镜像 + Caddy（不在 VPS 上构建）
+
+推送到 `main` 或打 `v*` 标签时，GitHub Actions（`.github/workflows/docker.yml`）会先跑类型检查和测试，再构建 `linux/amd64`、`linux/arm64` 镜像推到 `ghcr.io/d3-3109/qqbot-panel`，标签有 `latest`、`sha-<短哈希>` 和版本号。
+
+`deploy/vps/` 里是直接用镜像部署的 Compose 和 Caddyfile，Caddy 自动申请 HTTPS 证书：
+
+```bash
+# 在 VPS 上，把 deploy/vps/ 的三个文件放到 /opt/qqbot
+cd /opt/qqbot && cp .env.example .env && nano .env
+echo <有 read:packages 权限的 PAT> | docker login ghcr.io -u D3-3109 --password-stdin   # 私有仓库才需要
+docker compose up -d
+docker compose pull && docker compose up -d                                             # 以后更新
+```
+
+用 Webhook 接入时，开放平台回调地址填 `https://<域名>/webhook`。
+
 ### HTTPS 反代
 
 - Caddy：`deploy/Caddyfile`，自动申请证书

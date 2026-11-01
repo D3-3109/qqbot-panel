@@ -1,0 +1,11 @@
+# 先把 qbot4.cxnnn.cn 的 A/AAAA 记录解析到 VPS，并放行 80、443 端口，Caddy 会自动申请证书
+# 开放平台回调地址填：https://qbot4.cxnnn.cn/webhook
+qbot4.cxnnn.cn {
+	# 只压缩响应；面板的 SSE 实时推送（/api/stream）压缩后会被缓冲，排除掉
+	@compress not path /api/stream
+	encode @compress zstd gzip
+
+	reverse_proxy qqbot:8080 {
+		flush_interval -1
+	}
+}
