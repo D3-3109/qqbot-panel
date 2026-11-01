@@ -62,7 +62,7 @@ src/
     auth.ts          Session cookie (HMAC), login rate limiter, bearer comparison
     simulate.ts      Builds realistic fake payloads for the debug console
 public/              Panel frontend (Vue 3 ESM via import map, no build). js/views/*.js are pages
-plugins/             Bundled plugins: core (help/ping/whoami/welcome), demo (echo/count/vote/routes)
+plugins/             Bundled plugins: core (help/ping/whoami/welcome), demo (echo/count/vote/routes), lottery, memes (meme-generator-rs HTTP client; see plugins/memes/README.md)
 examples/http-plugin Zero-dependency HTTP plugin server example
 deploy/              systemd unit, Caddyfile, nginx.conf
 test/                node:test suites + helpers (fake QQ API, fake gateway, temp dirs)
@@ -108,6 +108,7 @@ These were checked against the official docs and, where noted, against the live 
 - On 401 or token-class error codes, refresh the token once and retry.
 - Send endpoints: `POST /v2/users/{openid}/messages`, `POST /v2/groups/{group_openid}/messages`.
 - Upload: `POST /v2/users|groups/{id}/files` with `{ file_type, url, srv_send_msg }` → `file_info`, then send with `msg_type: 7, media: { file_info }`. File info is not interchangeable between C2C and group.
+- Binary upload (`QQApi.uploadC2CData` / `uploadGroupData`): same endpoint with `{ file_type, file_name, file_data: base64, srv_send_msg }` instead of `url`. Max 5MB (`MAX_FILE_DATA_BYTES`); `file_name` is required. Doc pages: `/wiki/develop/api-v2/autogen/api/v2_users_user_openid_files.post.html` and `v2_groups_group_openid_files.post.html`. Plugins use it through `ReplyOptions.image: Uint8Array` or `media.data`; `Outbox.upload` takes a `MediaSource` (`{ url }` or `{ data, name }`). The simulator outbox keeps binary media in memory (`BotRuntime.getSimMedia`, last 60 items / 64MB) with `file_info = "SIM_MEDIA:<type>:<id>"`, served at `GET /api/sim-media/:id` so the debug console can show images. Not yet live-verified.
 - Interaction ack: `PUT /interactions/{interaction_id}` with `{ code }`. `interaction_id` is `d.id` of the event.
 - Group member mute (`QQApi.setGroupMemberMute`): `POST /v2/groups/{group_openid}/restrict_chat_setting` with `{ members: [{ op: "add"|"update"|"del", member_openid, mute_expire_at }] }`. `mute_expire_at` is an **absolute RFC3339 timestamp**, not a duration; max 30 days; `op: "del"` with `""` unmutes immediately. Max 20 members per call, 60 QPM. The bot must be a group admin, and only ordinary members can be muted (not owner, admins, or bots). The docs list no error codes. Doc page: `/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_restrict_chat_setting.post.html`. Live-verified 2026-11-01: `op: "add"` with a `+08:00` RFC3339 expiry returned HTTP 200 for an ordinary member when the bot was a group admin.
 - The doc site sidebar is rendered client-side, so fetching a page often doesn't show API links. The full page index (titles and `regularPath`) is in the site's `app.<hash>.js` bundle; search it for the Chinese page title.

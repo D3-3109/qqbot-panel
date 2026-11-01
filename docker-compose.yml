@@ -5,6 +5,8 @@ services:
     env_file: .env
     environment:
       PANEL_HOST: 0.0.0.0
+      # memes 插件默认连接的表情服务
+      MEME_GENERATOR_BASE_URL: http://meme-generator:2233
     # 只暴露给本机，由 Caddy / Nginx 反代并提供 HTTPS
     ports:
       - "127.0.0.1:8080:8080"
@@ -12,3 +14,13 @@ services:
       - ./data:/app/data
       # 挂载插件目录，宿主机上改插件会自动热重载
       - ./plugins:/app/plugins
+
+  # memes 插件使用的表情生成服务，镜像自带图片素材和字体，不对外暴露端口
+  meme-generator:
+    image: meetwq/meme-generator-rs:0.2.3
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      LANG: en_US.UTF-8
+    volumes:
+      - ./data/meme-generator:/data

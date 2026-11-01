@@ -181,6 +181,7 @@ export default definePlugin({
 await e.reply("纯文本");
 await e.reply({ markdown: "**加粗**" });                // msg_type=2，需要 Markdown 权限
 await e.reply({ image: "https://example.com/a.png" });  // 先上传富媒体再发送
+await e.reply({ content: "说明", image: pngBytes });     // Uint8Array 走二进制直传（最大 5MB），调试台里能直接预览
 await e.reply({ content: "选一个", keyboard: { content: { rows: [...] } } });
 await e.reply({ raw: { msg_type: 0, content: "直接控制请求体" } });
 ```
@@ -193,6 +194,7 @@ await e.reply({ raw: { msg_type: 0, content: "直接控制请求体" } });
 
 - `plugins/core`：帮助、ping、欢迎语
 - `plugins/demo`：参数解析、存储、按钮投票、定时任务、HTTP 路由
+- `plugins/memes`：表情包制作，移植自 nonebot-plugin-memes。需要另外运行 [meme-generator-rs](https://github.com/MemeCrafters/meme-generator-rs) 服务（`docker-compose.yml` 已包含），用法见 `plugins/memes/README.md`
 - `plugins/lottery`：群聊俄罗斯轮盘赌。发 `/lottery`（或 `/抽奖`、`/轮盘`）扣一次扳机，不用 @ 机器人。默认 6 个弹巢装 1 发子弹，空枪什么都不发生，中弹随机禁言 1~5 分钟。插件配置里可以改弹巢数、子弹数和禁言时长；关闭「每次重新转轮」后，每个群共用一把左轮，打过的弹巢不再转回来，中弹几率逐枪升高，打出子弹后自动重新装弹。机器人必须是群管理员；平台只允许禁言普通成员，群主和管理员中弹时只会收到提示。调试台里的模拟消息不会真的禁言。
 
 ### HTTP 外部插件
@@ -280,5 +282,5 @@ npm run typecheck
 ## 尚未实现
 
 - 频道（guild）场景的消息收发。频道事件会以 `notice` 原样分发，可以通过 `ctx.bot.api.request()` 自行调用频道接口
-- 富媒体的分片上传，目前只支持 URL 上传
+- 富媒体的分片上传，目前支持 URL 上传和 5MB 以内的二进制直传
 - 多分片（shard）网关连接，目前固定 `[0, 1]`

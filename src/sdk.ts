@@ -22,10 +22,10 @@ export interface ReplyOptions {
   markdown?: string;
   /** 消息按钮 */
   keyboard?: KeyboardPayload;
-  /** 图片 URL，会先调用富媒体上传接口拿 file_info */
-  image?: string;
-  /** 其他富媒体：1 图片 2 视频 3 语音 4 文件 */
-  media?: { type: FileType; url: string };
+  /** 图片 URL 或图片二进制，会先调用富媒体上传接口拿 file_info。二进制直传最大 5MB */
+  image?: string | Uint8Array;
+  /** 其他富媒体：1 图片 2 视频 3 语音 4 文件。url 和 data 二选一；name 为文件名，不填时按内容推断 */
+  media?: { type: FileType; url?: string; data?: Uint8Array; name?: string };
   /** 引用回复的消息 ref_idx（REFIDX_xxx） */
   reference?: string;
   /** 直接覆盖请求体字段 */
