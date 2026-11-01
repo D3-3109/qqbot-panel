@@ -75,8 +75,8 @@ export default definePlugin<Config>({
     allowNoPrefix: { type: "boolean", label: "关键词可以不带前缀", default: true },
     groupRequireAt: {
       type: "boolean",
-      label: "群聊中需要 @ 机器人才制作表情",
-      description: "开通全量群消息后，关闭此项会让群里每条以关键词开头的消息都尝试制作表情",
+      label: "群聊中不带前缀的关键词需要 @ 机器人",
+      description: "带前缀（如 /摸 @某人）的总是直接触发。开通全量群消息后，关闭此项会让群里每条以关键词开头的消息都尝试制作表情",
       default: true,
     },
     disabledList: { type: "text", label: "禁用的表情", description: "填表情 key，每行一个", default: "" },
@@ -270,10 +270,6 @@ function setupMemes(ctx: PluginContext<Config>): void {
   };
 
   // ---- 关键词触发 ----
-  const stripPrefix = (text: string): string | null => {
-    for (const p of prefixes) if (text.startsWith(p)) return text.slice(p.length);
-    return cfg.allowNoPrefix !== false ? text : null;
-  };
   const matchMeme = (s: State, body: string): Hit | null => {
     const text = body.replace(/<@!?[A-Za-z0-9_-]+>/g, " $& ").trim();
     const head = /^\S+/.exec(text)?.[0];
@@ -396,11 +392,16 @@ function setupMemes(ctx: PluginContext<Config>): void {
       return turn;
     }
     if (!state) return;
-    if (e.scene === "group" && cfg.groupRequireAt !== false && !e.isAtBot) return;
-    const body = stripPrefix(e.content);
+    const prefix = prefixes.find((p) => e.content.startsWith(p));
+    const body = prefix !== undefined ? e.content.slice(prefix.length) : cfg.allowNoPrefix !== false ? e.content : null;
     if (body === null) return;
     const hit = matchMeme(state, body);
     if (!hit) return;
+    // 带前缀的关键词是明确的指令，群里 @ 的通常是要做表情的对象，不要求 @ 机器人；
+    // 不带前缀的默认要 @，免得开了全量群消息后随口一句话就触发
+    if (e.scene === "group" && prefix === undefined && cfg.groupRequireAt !== false && !e.isAtBot) {
+      return ctx.logger.debug(`群聊中不带前缀且未 @ 机器人，跳过表情 ${hit.info.key}`);
+    }
     if (!check(sessionId(e), hit.info.key)) return ctx.logger.info(`${sessionId(e)} 已禁用表情 ${hit.info.key}`);
     return sessions.start((ask) => makeMeme(e, hit, ask));
   });
@@ -437,7 +438,7 @@ function setupMemes(ctx: PluginContext<Config>): void {
     return null;
   };
 
-  ctx.command(["表情包制作", "表情列表", "表情包列表", "头像表情包", "文字表情包"], { description: "查看可以制作的表情" }, meme(async (e, s) => {
+  ctx.command(["表情包制作", "表情列表", "表情包列表", "头像表情包", "文字表情包"], { groupRequireAt: false, description: "查看可以制作的表情" }, meme(async (e, s) => {
     const now = Date.now();
     const hotFrom = now - Number(cfg.labelHotDays || 7) * 86_400_000;
     const counts = new Map<string, number>();
@@ -462,7 +463,7 @@ function setupMemes(ctx: PluginContext<Config>): void {
     await replyImage(e, img, "触发方式：“关键词 + 图片/文字/@某人”\n发送 “表情详情 + 关键词” 查看表情参数和预览\n目前支持的表情列表：");
   }));
 
-  ctx.command(["表情详情", "表情帮助", "表情示例"], { description: "查看表情参数和预览", usage: "/表情详情 <关键词>" }, meme(async (e, s) => {
+  ctx.command(["表情详情", "表情帮助", "表情示例"], { groupRequireAt: false, description: "查看表情参数和预览", usage: "/表情详情 <关键词>" }, meme(async (e, s) => {
     if (!e.args[0]) return e.reply("用法：/表情详情 <关键词>");
     const info = await findMeme(e, s, e.args[0]);
     if (!info) return;
@@ -477,7 +478,7 @@ function setupMemes(ctx: PluginContext<Config>): void {
     else await e.reply(text);
   }));
 
-  ctx.command(["表情搜索", "表情查找", "表情查询"], { description: "搜索表情", usage: "/表情搜索 <关键词> [页码]" }, meme(async (e, s) => {
+  ctx.command(["表情搜索", "表情查找", "表情查询"], { groupRequireAt: false, description: "搜索表情", usage: "/表情搜索 <关键词> [页码]" }, meme(async (e, s) => {
     const q = e.args[0];
     if (!q) return e.reply("用法：/表情搜索 <关键词> [页码]");
     const found = (await client.search(q, true)).flatMap((k) => (s.byKey.has(k) ? [s.byKey.get(k)!] : []));
@@ -495,7 +496,7 @@ function setupMemes(ctx: PluginContext<Config>): void {
   }));
 
   const toggle = (names: string[], description: string, global: boolean, apply: (e: CommandEvent, key: string) => string) => {
-    ctx.command(names, { description, usage: `/${names[0]} <关键词>` }, meme(async (e, s) => {
+    ctx.command(names, { groupRequireAt: false, description, usage: `/${names[0]} <关键词>` }, meme(async (e, s) => {
       if (global ? !isSuperuser(e) : !canEdit(e)) return e.reply(global ? "只有超级用户可以修改表情的管控模式" : "只有群主、管理员或超级用户可以开关表情");
       if (!e.args[0]) return e.reply(`用法：/${names[0]} <关键词>`);
       const info = await findMeme(e, s, e.args[0]);
@@ -527,7 +528,7 @@ function setupMemes(ctx: PluginContext<Config>): void {
     return `表情 ${key} 已设为黑名单模式`;
   });
 
-  ctx.command(["随机表情"], { description: "用给出的图片/文字随机制作表情", usage: "/随机表情 [图片/文字/@某人]" }, meme(async (e, s) => {
+  ctx.command(["随机表情"], { groupRequireAt: false, description: "用给出的图片/文字随机制作表情", usage: "/随机表情 [图片/文字/@某人]" }, meme(async (e, s) => {
     const got = gatherInput(e, e.argText, ctx.bot.appId);
     applyNames(got.images, got.names);
     const sid = sessionId(e);
@@ -543,6 +544,7 @@ function setupMemes(ctx: PluginContext<Config>): void {
   // [我的][全局]<时间段>表情调用统计 [表情名]：每种组合都注册成别名
   const [statName, ...statAliases] = statCommandNames();
   ctx.command([statName!, ...statAliases], {
+    groupRequireAt: false,
     description: "表情调用次数统计图",
     usage: "/[我的][全局][日|本日|周|本周|月|本月|年|本年]表情调用统计 [表情名]",
   }, meme(async (e, s) => {

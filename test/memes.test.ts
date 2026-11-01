@@ -101,6 +101,26 @@ function fakeMemeServer(): Promise<{ server: Server; url: string; generated: any
 }
 
 let seq = 0;
+/** 全量群消息：没有 @ 机器人，mentions 里只有被 @ 的群成员 */
+function group(content: string, mentions: unknown[]) {
+  const id = `G${++seq}`;
+  return {
+    op: 0,
+    id: `GROUP_MESSAGE_CREATE:${id}`,
+    t: "GROUP_MESSAGE_CREATE",
+    d: {
+      id,
+      author: { id: "MEM1", member_openid: "MEM1", member_role: "member", bot: false },
+      content,
+      group_openid: "G1",
+      mentions,
+      message_type: 0,
+      message_scene: { source: "default", ext: [`msg_idx=REFIDX_${id}`] },
+      timestamp: new Date().toISOString(),
+    },
+  };
+}
+
 function c2c(content: string, attachments: unknown[] = []) {
   const id = `M${++seq}`;
   return {
@@ -156,6 +176,23 @@ test("memes：关键词、图片附件、二进制上传、续接索要文字", 
     // 普通消息不会被吃掉
     const other = await bot.ingest(c2c("今天天气不错"), "websocket");
     assert.equal(other!.replies.length, 0);
+
+    // 群里带前缀 + @别人（不 @ 机器人）：@ 的人是表情对象，直接触发
+    const mem2 = [{ id: "MEM2", member_openid: "MEM2", username: "Lay1nn", bot: false, is_you: false }];
+    const n = meme.generated.length;
+    const grp = await bot.ingest(group("/摸 <@MEM2> ", mem2), "websocket");
+    assert.equal(meme.generated.length, n + 1);
+    assert.deepEqual(meme.generated.at(-1).images, [{ name: "Lay1nn", id: "up1" }]);
+    assert.equal(grp!.replies[0]!.body.msg_type, 7);
+    assert.ok(qq.calls.some((c) => c.url.endsWith("/v2/groups/G1/files") && c.body.file_data));
+
+    // 群里不带前缀且不 @ 机器人：不触发，避免随口一句话就做表情
+    await bot.ingest(group("摸 <@MEM2>", mem2), "websocket");
+    assert.equal(meme.generated.length, n + 1);
+
+    // 管理命令在群里也不需要 @ 机器人
+    const detail = await bot.ingest(group("/表情详情 摸", []), "websocket");
+    assert.match(String(detail!.replies[0]!.body.content), /^表情名：petpet/);
   } finally {
     await bot.stop();
     env.cleanup();

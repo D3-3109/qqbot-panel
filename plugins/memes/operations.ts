@@ -73,13 +73,13 @@ const OPERATIONS: Operation[] = [
 ];
 
 export function registerImageOperations(ctx: PluginContext<any>, deps: OperationDeps): void {
-  ctx.command(["图片操作", "图片工具"], { description: "简单图片操作的帮助" }, (e) =>
+  ctx.command(["图片操作", "图片工具"], { groupRequireAt: false, description: "简单图片操作的帮助" }, (e) =>
     e.reply("简单图片操作，支持的操作：\n" + OPERATIONS.map((op, i) => `${i + 1}、${op.names.join("/")}`).join("\n")),
   );
 
   for (const op of OPERATIONS) {
     const usage = `/${op.names[0]}${op.needText ? " <参数>" : ""} + ${op.images === 2 ? "至少两张图片" : "图片"}`;
-    ctx.command(op.names, { usage }, async (e) => {
+    ctx.command(op.names, { usage, groupRequireAt: false }, async (e) => {
       const got = deps.gather(e);
       applyNames(got.images, got.names);
       const text = got.texts[0] ?? "";
