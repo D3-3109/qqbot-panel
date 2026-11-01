@@ -1,4 +1,5 @@
 // 运行时：把配置、OpenAPI、网关、Webhook、插件和分发器串起来
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { ConfigManager, type Paths } from "./config.ts";
 import { Dispatcher, type DispatchTrace } from "./dispatcher.ts";
@@ -6,10 +7,10 @@ import { buildBody, dedupKey, normalize, SeqTracker, serializeEvent, type Outbox
 import { LogHub, type Logger } from "./logger.ts";
 import { HttpPluginRunner } from "./plugins/http.ts";
 import { PluginManager } from "./plugins/manager.ts";
-import { QQApi } from "./qq/api.ts";
+import { assertFileDataSize, QQApi } from "./qq/api.ts";
 import { Gateway } from "./qq/gateway.ts";
 import { TokenManager } from "./qq/token.ts";
-import { intentsToBits, type Payload, type SendMessageBody, type SendMessageResult } from "./qq/types.ts";
+import { intentsToBits, type FileType, type Payload, type SendMessageBody, type SendMessageResult } from "./qq/types.ts";
 import { handleWebhook, type WebhookResult } from "./qq/webhook.ts";
 import type { BotHandle, ReplyInput, SendTarget } from "./sdk.ts";
 
@@ -34,6 +35,13 @@ export interface SentRecord {
   simulated: boolean;
   result?: SendMessageResult;
   error?: string;
+}
+
+export interface SimMedia {
+  type: FileType;
+  name: string;
+  data: Uint8Array;
+  time: number;
 }
 
 /**
@@ -199,18 +207,46 @@ export class BotRuntime extends EventEmitter {
   private realOutbox(): Outbox {
     return {
       send: (scene, target, body) => (scene === "c2c" ? this.api.sendC2C(target, body) : this.api.sendGroup(target, body)),
-      upload: (scene, target, type, url) =>
-        scene === "c2c" ? this.api.uploadC2C(target, type, url) : this.api.uploadGroup(target, type, url),
+      upload: (scene, target, type, src) => {
+        if ("url" in src) {
+          return scene === "c2c" ? this.api.uploadC2C(target, type, src.url) : this.api.uploadGroup(target, type, src.url);
+        }
+        return scene === "c2c"
+          ? this.api.uploadC2CData(target, type, src.data, src.name)
+          : this.api.uploadGroupData(target, type, src.data, src.name);
+      },
       ack: async (id, code) => {
         await this.api.ackInteraction(id, code);
       },
     };
   }
 
+  /** 调试台里插件发出的二进制富媒体，只在内存里保留最近一批，供面板预览 */
+  private readonly simMedia = new Map<string, SimMedia>();
+
+  getSimMedia(id: string): SimMedia | undefined {
+    return this.simMedia.get(id);
+  }
+
   private simOutbox(): Outbox {
     return {
       send: async (_scene, _target, _body) => ({ id: `SIM_${Date.now()}`, timestamp: new Date().toISOString() }),
-      upload: async (_s, _t, _type, url) => ({ file_info: `SIM_FILE:${url}` }),
+      upload: async (_s, _t, type, src) => {
+        if ("url" in src) return { file_info: `SIM_FILE:${src.url}` };
+        // 和真实上传一样检查大小，免得调试台能发、上线后发不出去
+        assertFileDataSize(src.data);
+        const id = randomBytes(8).toString("hex");
+        this.simMedia.set(id, { type, name: src.name, data: src.data, time: Date.now() });
+        let bytes = 0;
+        for (const m of this.simMedia.values()) bytes += m.data.byteLength;
+        // Map 按插入顺序遍历，先淘汰最早的
+        for (const [k, m] of this.simMedia) {
+          if (this.simMedia.size <= 60 && bytes <= 64 * 1024 * 1024) break;
+          bytes -= m.data.byteLength;
+          this.simMedia.delete(k);
+        }
+        return { file_info: `SIM_MEDIA:${type}:${id}` };
+      },
       ack: async (id, code) => {
         this.log.info(`[模拟] 回应互动事件 ${id} code=${code}`);
       },

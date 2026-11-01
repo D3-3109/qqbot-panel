@@ -7,6 +7,7 @@ import { publicKeyHex } from "../qq/sign.ts";
 import type { LogEntry } from "../logger.ts";
 import { createPluginScaffold } from "../plugins/template.ts";
 import { groupRequiresAt } from "../dispatcher.ts";
+import { sniffMedia } from "../events.ts";
 import { bearerMatches, isAuthed, issueSession, LoginLimiter, setSessionCookie } from "./auth.ts";
 import { buildSimulatedPayload, type SimulateInput } from "./simulate.ts";
 
@@ -345,6 +346,17 @@ export async function registerApi(app: FastifyInstance, bot: BotRuntime): Promis
   });
 
   // ---- 调试 ----
+  // 调试台里插件发出的二进制富媒体，只保存在内存里
+  app.get("/api/sim-media/:id", async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const m = /^[0-9a-f]{16}$/.test(id) ? bot.getSimMedia(id) : undefined;
+    if (!m) throw bad("找不到这个模拟媒体，可能已过期", 404);
+    return reply
+      .header("Content-Type", sniffMedia(m.data)?.mime ?? "application/octet-stream")
+      .header("Cache-Control", "private, max-age=3600")
+      .send(Buffer.from(m.data.buffer, m.data.byteOffset, m.data.byteLength));
+  });
+
   app.post("/api/simulate", async (req) => {
     const input = json<SimulateInput>(req);
     const payload = buildSimulatedPayload(input);

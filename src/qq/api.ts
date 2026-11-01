@@ -21,6 +21,25 @@ export class QQApiError extends Error {
   }
 }
 
+/** 富媒体二进制直传上限，更大的文件需要分片上传（尚未实现） */
+export const MAX_FILE_DATA_BYTES = 5 * 1024 * 1024;
+
+export function assertFileDataSize(data: Uint8Array): void {
+  if (data.byteLength > MAX_FILE_DATA_BYTES) {
+    throw new Error(`富媒体二进制上传最大 5MB，当前 ${(data.byteLength / 1024 / 1024).toFixed(1)}MB`);
+  }
+}
+
+function fileDataBody(fileType: FileType, data: Uint8Array, fileName: string, srvSendMsg: boolean) {
+  assertFileDataSize(data);
+  return {
+    file_type: fileType,
+    file_name: fileName,
+    file_data: Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("base64"),
+    srv_send_msg: srvSendMsg,
+  };
+}
+
 // 鉴权类错误码，遇到时强制刷新一次 token 后重试
 const TOKEN_ERROR_CODES = new Set([11241, 11242, 11243, 11244, 11251, 11252, 11253, 11254, 11255, 11263, 11281]);
 
@@ -138,6 +157,11 @@ export class QQApi {
     });
   }
 
+  /** 二进制直传，最大 5MB */
+  uploadC2CData(openid: string, fileType: FileType, data: Uint8Array, fileName: string, srvSendMsg = false): Promise<UploadResult> {
+    return this.request("POST", `/v2/users/${encodeURIComponent(openid)}/files`, fileDataBody(fileType, data, fileName, srvSendMsg));
+  }
+
   // ---- 群聊 ----
   sendGroup(groupOpenid: string, body: SendMessageBody): Promise<SendMessageResult> {
     return this.request("POST", `/v2/groups/${encodeURIComponent(groupOpenid)}/messages`, body);
@@ -156,6 +180,15 @@ export class QQApi {
       url,
       srv_send_msg: srvSendMsg,
     });
+  }
+
+  /** 二进制直传，最大 5MB */
+  uploadGroupData(groupOpenid: string, fileType: FileType, data: Uint8Array, fileName: string, srvSendMsg = false): Promise<UploadResult> {
+    return this.request(
+      "POST",
+      `/v2/groups/${encodeURIComponent(groupOpenid)}/files`,
+      fileDataBody(fileType, data, fileName, srvSendMsg),
+    );
   }
 
   // ---- 群管理 ----

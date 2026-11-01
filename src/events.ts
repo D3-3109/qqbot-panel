@@ -16,11 +16,37 @@ import type {
   FileType,
 } from "./qq/types.ts";
 
+/** 富媒体来源：url 由平台下载转存，data 直接上传二进制 */
+export type MediaSource = { url: string } | { data: Uint8Array; name: string };
+
 /** 发送通道：真实环境走 OpenAPI，调试台走模拟出口 */
 export interface Outbox {
   send(scene: "c2c" | "group", target: string, body: SendMessageBody): Promise<SendMessageResult>;
-  upload(scene: "c2c" | "group", target: string, type: FileType, url: string): Promise<{ file_info: string }>;
+  upload(scene: "c2c" | "group", target: string, type: FileType, src: MediaSource): Promise<{ file_info: string }>;
   ack(interactionId: string, code: number): Promise<void>;
+}
+
+/** 按文件头识别常见格式，用于二进制上传的文件名和面板预览 */
+export function sniffMedia(data: Uint8Array): { ext: string; mime: string } | null {
+  const at = (i: number, ...bytes: number[]) => bytes.every((x, j) => data[i + j] === x);
+  if (at(0, 0x89, 0x50, 0x4e, 0x47)) return { ext: "png", mime: "image/png" };
+  if (at(0, 0x47, 0x49, 0x46, 0x38)) return { ext: "gif", mime: "image/gif" };
+  if (at(0, 0xff, 0xd8, 0xff)) return { ext: "jpg", mime: "image/jpeg" };
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return { ext: "webp", mime: "image/webp" };
+  if (at(0, 0x42, 0x4d)) return { ext: "bmp", mime: "image/bmp" };
+  return null;
+}
+
+const DEFAULT_EXT: Record<FileType, string> = { 1: "png", 2: "mp4", 3: "silk", 4: "bin" };
+
+export function mediaSource(m: { type: FileType; url?: string; data?: Uint8Array; name?: string }): MediaSource {
+  if (m.data instanceof Uint8Array) {
+    // 二进制上传时平台要求带文件名
+    const ext = sniffMedia(m.data)?.ext ?? DEFAULT_EXT[m.type] ?? "bin";
+    return { data: m.data, name: m.name || `${m.type === 1 ? "image" : "file"}.${ext}` };
+  }
+  if (typeof m.url === "string" && m.url) return { url: m.url };
+  throw new Error("富媒体需要 url 或二进制 data");
 }
 
 /** 同一条消息多次回复时 msg_seq 必须递增，否则会被平台去重 */
@@ -47,9 +73,11 @@ export async function buildBody(
 ): Promise<SendMessageBody> {
   const opts = typeof input === "string" ? { content: input } : input;
   let body: SendMessageBody;
-  const media = opts.image ? { type: 1 as FileType, url: opts.image } : opts.media;
+  const media = opts.image
+    ? { type: 1 as FileType, ...(typeof opts.image === "string" ? { url: opts.image } : { data: opts.image }) }
+    : opts.media;
   if (media) {
-    const up = await outbox.upload(scene, target, media.type, media.url);
+    const up = await outbox.upload(scene, target, media.type, mediaSource(media));
     body = { msg_type: 7, media: { file_info: up.file_info } };
     if (opts.content) body.content = opts.content;
   } else if (opts.markdown !== undefined) {

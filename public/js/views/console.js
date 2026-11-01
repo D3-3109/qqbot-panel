@@ -20,9 +20,12 @@ export default {
       if (!rec) return;
       const t = rec.trace;
       for (const r of rec.replies ?? []) {
+        // 插件用二进制发的图片在调试台里暂存于内存，可以直接预览
+        const media = /^SIM_MEDIA:1:([0-9a-f]{16})$/.exec(r.body.media?.file_info ?? "");
         chat.value.push({
           who: "bot",
-          text: describeBody(r.body) || "(空消息)",
+          image: media ? `/api/sim-media/${media[1]}` : null,
+          text: media ? (r.body.content ?? "") : describeBody(r.body) || "(空消息)",
           keyboard: r.body.keyboard?.content?.rows ?? null,
           meta: r.error ? `发送失败：${r.error}` : `msg_type=${r.body.msg_type}${r.body.msg_seq ? ` · msg_seq=${r.body.msg_seq}` : ""}`,
           error: !!r.error,
@@ -116,7 +119,7 @@ export default {
 
     return {
       sim, chat, chatEl, busy, lastRecord, sendSim, clickButton, notice, rawJson, sendRaw,
-      real, sendReal, oa, oaResult, callOpenapi, placeholder, fmtTime,
+      real, sendReal, oa, oaResult, callOpenapi, placeholder, fmtTime, scroll,
       clear: () => (chat.value = []),
     };
   },
@@ -140,7 +143,8 @@ export default {
       <div class="chat" ref="chatEl">
         <div v-if="!chat.length" class="bubble sys">发送一条消息试试，比如 /help</div>
         <div v-for="(m, i) in chat" :key="i" class="bubble" :class="m.who" :style="m.error ? 'border-color:var(--err)' : ''">
-          <div>{{ m.text }}</div>
+          <div v-if="m.text || !m.image">{{ m.text }}</div>
+          <a v-if="m.image" :href="m.image" target="_blank" rel="noopener"><img :src="m.image" class="media" alt="图片" @load="scroll" /></a>
           <div v-if="m.keyboard" class="kb">
             <div v-for="(row, ri) in m.keyboard" :key="ri" class="kb-row">
               <button v-for="b in row.buttons" :key="b.id" class="btn small" @click="clickButton(b)">{{ b.render_data?.label }}</button>
